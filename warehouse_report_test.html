@@ -25,6 +25,16 @@
   .filter-item label{font-weight:600;}
   select{padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px;background:#fff;min-width:170px;}
   select:focus{outline:none;border-color:#2563eb;}
+
+  /* ===== 周：自定义下拉（弹层固定高度，内部竖向滚动，不随周期增多拉长） ===== */
+  .dd{position:relative;min-width:170px;}
+  .dd-trigger{width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:14px;text-align:left;cursor:pointer;min-width:170px;}
+  .dd-trigger:focus{outline:none;border-color:#2563eb;}
+  .dd-menu{display:none;position:absolute;top:calc(100% + 4px);left:0;z-index:50;background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.12);max-height:160px;overflow-y:auto;min-width:170px;}
+  .dd-menu.open{display:block;}
+  .dd-menu .opt{padding:8px 10px;cursor:pointer;font-size:14px;white-space:nowrap;}
+  .dd-menu .opt:hover{background:#eff6ff;}
+  .dd-menu .opt.active{background:#2563eb;color:#fff;}
   .btn-reset{margin-top:18px;padding:8px 16px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;font-size:14px;}
   .btn-reset:hover{background:#eff6ff;}
   .btn-query{margin-top:18px;padding:8px 16px;border:1px solid #2563eb;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:14px;}
@@ -57,8 +67,11 @@
   <!-- ===== 筛选条：周 → 物流商 → 仓库 → 班次；重置 + 查询 ===== -->
   <div class="filter-bar">
     <div class="filter-item">
-      <label for="selWeek">周</label>
-      <select id="selWeek"></select>
+      <label for="selWeekTrigger">周</label>
+      <div class="dd" id="ddWeek">
+        <button type="button" class="dd-trigger" id="selWeekTrigger">全部周</button>
+        <div class="dd-menu" id="weekMenu"></div>
+      </div>
     </div>
     <div class="filter-item">
       <label for="selProvider">物流商</label>
@@ -101,6 +114,8 @@ const VER_GROUPS = [
 ];
 
 let ALL_ROWS = [];
+// 周下拉当前选中的 week_id（空字符串 = 全部周）
+let weekSelected = "";
 
 /* ================= 数值/格式化工具 ================= */
 function num(v){
@@ -131,9 +146,30 @@ function fillSelect(sel, values, labelFn, firstLabel){
   sel.innerHTML = `<option value="">${firstLabel}</option>` +
     values.map(v => `<option value="${v}">${labelFn(v)}</option>`).join("");
 }
+
+/* ===== 周自定义下拉：填充选项 + 弹层显隐 ===== */
+function fillWeekMenu(){
+  const menu = document.getElementById("weekMenu");
+  const weeks = uniqueSorted(ALL_ROWS, "week_id");
+  const opts = [{id:"", label:"全部周"}, ...weeks.map(w => ({id:w, label:WEEK_MAP[w]||w}))];
+  menu.innerHTML = opts.map(o =>
+    `<div class="opt${o.id===weekSelected?" active":""}" data-week="${o.id}">${o.label}</div>`
+  ).join("");
+  menu.querySelectorAll(".opt").forEach(el => {
+    el.addEventListener("click", () => {
+      weekSelected = el.dataset.week;
+      document.getElementById("selWeekTrigger").textContent = el.textContent;
+      menu.querySelectorAll(".opt").forEach(x => x.classList.toggle("active", x===el));
+      closeWeekMenu();
+      render();
+    });
+  });
+}
+function toggleWeekMenu(){ document.getElementById("weekMenu").classList.toggle("open"); }
+function closeWeekMenu(){ document.getElementById("weekMenu").classList.remove("open"); }
 function getFilters(){
   return {
-    week: document.getElementById("selWeek").value,
+    week: weekSelected,
     provider: document.getElementById("selProvider").value,
     warehouse: document.getElementById("selWarehouse").value,
     shift: document.getElementById("selShift").value
@@ -333,20 +369,31 @@ async function init(){
     }
   });
 
-  fillSelect(document.getElementById("selWeek"), uniqueSorted(ALL_ROWS,"week_id"),
-    v => WEEK_MAP[v] || v, "全部周");
+  fillWeekMenu();
   fillSelect(document.getElementById("selProvider"), uniqueSorted(ALL_ROWS,"provider"), v => v, "全部物流商");
   fillSelect(document.getElementById("selWarehouse"), uniqueSorted(ALL_ROWS,"warehouse"),
     v => WAREHOUSE_NAME[v] || v, "全部仓库");
   fillSelect(document.getElementById("selShift"), uniqueSorted(ALL_ROWS,"shift"),
     v => SHIFT_NAME[v] || v, "全部班次");
 
-  ["selWeek","selProvider","selWarehouse","selShift"].forEach(id =>
+  ["selProvider","selWarehouse","selShift"].forEach(id =>
     document.getElementById(id).addEventListener("change", render));
+
+  // 周自定义下拉：点击触发按钮展开/收起；点击弹层外部收起
+  document.getElementById("selWeekTrigger").addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleWeekMenu();
+  });
+  document.addEventListener("click", (e) => {
+    if(!document.getElementById("ddWeek").contains(e.target)) closeWeekMenu();
+  });
 
   // 重置：清空全部筛选后刷新
   document.getElementById("btnReset").addEventListener("click", () => {
-    ["selWeek","selProvider","selWarehouse","selShift"].forEach(id => document.getElementById(id).value = "");
+    weekSelected = "";
+    document.getElementById("selWeekTrigger").textContent = "全部周";
+    document.querySelectorAll("#weekMenu .opt").forEach(x => x.classList.toggle("active", x.dataset.week === ""));
+    ["selProvider","selWarehouse","selShift"].forEach(id => document.getElementById(id).value = "");
     render();
   });
   // 查询：按当前下拉条件刷新（判空兜底，避免按钮缺失时中断初始化导致首屏空白）
