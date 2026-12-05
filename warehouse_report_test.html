@@ -71,6 +71,7 @@
     </div>
     <div style="display:flex;gap:12px;align-items:center;">
       <button class="btn-reset" id="btnReset">重置</button>
+      <button class="btn-query" id="btnQuery">查询</button>
     </div>
   </div>
 
@@ -269,13 +270,8 @@ function verTableHTML(view, group){
       <thead><tr><th>指标</th><th class="num">Ascan</th><th class="num">Dscan</th><th class="num">Total</th></tr></thead>
       <tbody>
         ${m.map(metric => `<tr><td>${metric}(天)</td><td class="num">${cell(metric,"Ascan")}</td><td class="num">${cell(metric,"Dscan")}</td><td class="num">${cell(metric,"Total")}</td></tr>`).join("")}
-<<<<<<< HEAD
         <tr><td>24小时揽收率</td><td class="num">${blank(view.rate24)}</td><td class="num"></td><td class="num"></td></tr>
         <tr><td>准时签收率</td><td class="num">${blank(view.rateOntime)}</td><td class="num"></td><td class="num"></td></tr>
-=======
-        <tr><td>24小时揽收率</td><td class="num">${view.rate24}</td><td class="num">—</td><td class="num"></td></tr>
-        <tr><td>准时签收率</td><td class="num">${view.rateOntime}</td><td class="num">—</td><td class="num"></td></tr>
->>>>>>> bf549c4b5267e5e3cc38c79c4018df695ed17df1
       </tbody>
     </table>
   </div>`;
@@ -292,11 +288,7 @@ function render(){
   if(f.provider) labels.push(`物流商：${f.provider}`);
   if(f.warehouse) labels.push(`仓库：${WAREHOUSE_NAME[f.warehouse] || f.warehouse}`);
   if(f.shift) labels.push(`班次：${SHIFT_NAME[f.shift] || f.shift}`);
-<<<<<<< HEAD
   meta.innerHTML = `当前条件：<strong>${labels.length ? labels.join("、") : "全部"}</strong>`;
-=======
-  meta.innerHTML = `当前条件：<strong>${labels.length ? labels.join("、") : "全部"}</strong>　·　存在<strong>${rows.length}</strong> 条记录`;
->>>>>>> bf549c4b5267e5e3cc38c79c4018df695ed17df1
 
   if(rows.length === 0){
     result.innerHTML = `<div class="empty">当前筛选条件下暂无数据</div>`;
