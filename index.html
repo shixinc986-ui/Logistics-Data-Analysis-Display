@@ -162,6 +162,7 @@ h1{text-align:center;color:#1e293b;margin-bottom:32px;font-size:26px;font-weight
   <span class="tip-mark" data-tip="汇总当月全部物流数据，查看不同月份下各周的时效情况">?</span>
 </div>
 <div class="submenu" id="menuWeek">
+  <a href="weekly_report/December_report_weekly.html">12月周报表</a>
   <a href="weekly_report/November_report_weekly.html">11月周报表</a>
   <a href="weekly_report/October_report_weekly.html">10月周报表</a>
   <a href="weekly_report/Septemper_report_weekly.html">9月周报表</a>
@@ -172,6 +173,7 @@ h1{text-align:center;color:#1e293b;margin-bottom:32px;font-size:26px;font-weight
 </div>
 <div class="submenu" id="menuMonth">
   <a href="cross_month_comparison.html">跨月横向对比</a>
+  <a href="monthly_report/monthly_11.html">11.1-11.30月报表</a>
   <a href="monthly_report/monthly_10.html">10.1-10.31月报表</a>
   <a href="monthly_report/monthly_9.html">9.1-9.30月报表</a>
   <a href="monthly_report/monthly_8.html">8.1-8.31月报表</a>
@@ -202,6 +204,7 @@ const logisticsList = [
 ];
 // 顺序：10月周报表 →9月周报表 →8月周报表
 const monthList = [
+  {name:"12月周报表", folder:"M_A_warehouses_week/warehouses_December_weekly", suffix:"_December_weekly"},
   {name:"11月周报表", folder:"M_A_warehouses_week/warehouses_November_weekly", suffix:"_November_weekly"},
   {name:"10月周报表", folder:"M_A_warehouses_week/warehouses_October_weekly", suffix:"_October_weekly"},
   {name:"9月周报表", folder:"M_A_warehouses_week/warehouses_September_weekly", suffix:"_September_weekly"},
