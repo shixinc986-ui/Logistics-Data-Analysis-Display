@@ -255,7 +255,7 @@ function aggregate(rows){
   const stat = {
     raw_total: 0,
     normal: 0, pick_overtime: 0, deliver_overtime: 0, both_overtime: 0,
-    pick_stagnant: 0, pick_stagnant_full: 0, no_track: 0,
+    pick_stagnant: 0, pick_stagnant_full: 0, no_track: 0, extreme: 0,
     buckets: {}
   };
   VER_GROUPS.forEach(g => {
@@ -271,6 +271,7 @@ function aggregate(rows){
     stat.pick_stagnant     += num(r.cnt_pick_stagnant);
     stat.pick_stagnant_full+= num(r.cnt_pick_stagnant_full);
     stat.no_track          += num(r.cnt_no_track);
+    stat.extreme           += num(r.cnt_extreme);
 
     VER_GROUPS.forEach(g => {
       collect(stat.buckets[g.prefix + "_" + g.sample], r, g.prefix + "_" + g.sample);
@@ -347,7 +348,8 @@ function baseTableHTML(stat){
     { label:"4. 揽件和送达均超时",   count:stat.both_overtime },
     { label:"5. 揽件后停滞异常",     count:stat.pick_stagnant },
     { label:"6. 揽件后停滞【全】异常",count:stat.pick_stagnant_full },
-    { label:"7. 无轨迹异常",         count:stat.no_track }
+    { label:"7. 无轨迹异常",         count:stat.no_track },
+    { label:"8. 超长时效",           count:stat.extreme }
   ];
   return `<table>
     <colgroup><col style="width:46%"><col style="width:27%"><col style="width:27%"></colgroup>
