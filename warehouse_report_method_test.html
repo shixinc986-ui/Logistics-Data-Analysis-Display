@@ -1,7 +1,7 @@
 <!-- ============================================================================
   英仓报表前端（对接新版 JSON：三套口径 raw / non_neg / valid）
   改动点：
-    1. 筛选条「重置」右侧新增「查询」按钮（点击触发 render）
+    1. 筛选条仅保留「重置」按钮；勾选后点外部空白收起弹层时统一刷新结果
     2. 7 类包裹状态汇总表底部新增「总计」行（总数 + 100.00%）
     3. ver1/ver2 → raw_*；ver3/ver4 → non_neg_*；ver5/ver6 → valid_*
        每套：Ascan/Dscan/Total 的 平均/最大/最小 + 24h揽收率 + 准时签收率
@@ -35,10 +35,11 @@
   .dd-menu .opt{padding:8px 10px;cursor:pointer;font-size:14px;white-space:nowrap;}
   .dd-menu .opt:hover{background:#eff6ff;}
   .dd-menu .opt.active{background:#2563eb;color:#fff;}
+  .dd-trigger{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dd-menu .opt .ck{float:right;margin-left:8px;}
+  .dd-menu .opt:not(.active) .ck{visibility:hidden;}
   .btn-reset{margin-top:18px;padding:8px 16px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;font-size:14px;}
   .btn-reset:hover{background:#eff6ff;}
-  .btn-query{margin-top:18px;padding:8px 16px;border:1px solid #2563eb;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer;font-size:14px;}
-  .btn-query:hover{background:#1d4ed8;}
 
   /* ===== 条件摘要 ===== */
   .meta{font-size:13px;color:#475569;margin-bottom:12px;}
@@ -63,30 +64,42 @@
 
 
 
-  <!-- ===== 筛选条：周 → 物流商 → 仓库 → 班次；重置 + 查询 ===== -->
+  <!-- ===== 筛选条：周 → 物流商 → 物流方式 → 仓库 → 班次，均为多选；重置 ===== -->
   <div class="filter-bar">
     <div class="filter-item">
-      <label for="selWeekTrigger">周</label>
+      <label>周</label>
       <div class="dd" id="ddWeek">
-        <button type="button" class="dd-trigger" id="selWeekTrigger">全部周</button>
-        <div class="dd-menu" id="weekMenu"></div>
+        <button type="button" class="dd-trigger" id="triggerWeek">全部周</button>
+        <div class="dd-menu" id="menuWeek"></div>
       </div>
     </div>
     <div class="filter-item">
-      <label for="selProvider">物流商</label>
-      <select id="selProvider"></select>
+      <label>物流商</label>
+      <div class="dd" id="ddProvider">
+        <button type="button" class="dd-trigger" id="triggerProvider">全部物流商</button>
+        <div class="dd-menu" id="menuProvider"></div>
+      </div>
     </div>
     <div class="filter-item">
-      <label for="selMethod">物流方式</label>
-      <select id="selMethod"></select>
+      <label>物流方式</label>
+      <div class="dd" id="ddMethod">
+        <button type="button" class="dd-trigger" id="triggerMethod">全部方式</button>
+        <div class="dd-menu" id="menuMethod"></div>
+      </div>
     </div>
     <div class="filter-item">
-      <label for="selWarehouse">仓库</label>
-      <select id="selWarehouse"></select>
+      <label>仓库</label>
+      <div class="dd" id="ddWarehouse">
+        <button type="button" class="dd-trigger" id="triggerWarehouse">全部仓库</button>
+        <div class="dd-menu" id="menuWarehouse"></div>
+      </div>
     </div>
     <div class="filter-item">
-      <label for="selShift">早间 / 午间单</label>
-      <select id="selShift"></select>
+      <label>早间 / 午间单</label>
+      <div class="dd" id="ddShift">
+        <button type="button" class="dd-trigger" id="triggerShift">全部班次</button>
+        <div class="dd-menu" id="menuShift"></div>
+      </div>
     </div>
     <div style="display:flex;gap:12px;align-items:center;">
       <button class="btn-reset" id="btnReset">重置</button>
@@ -117,8 +130,9 @@ const VER_GROUPS = [
 ];
 
 let ALL_ROWS = [];
-// 周下拉当前选中的 week_id（空字符串 = 全部周）
-let weekSelected = "";
+// 各筛选项当前选中集合；空数组 = 全部
+const selected = { week: [], provider: [], method: [], warehouse: [], shift: [] };
+const cap = f => f[0].toUpperCase() + f.slice(1);
 
 /* ================= 数值/格式化工具 ================= */
 function num(v){
@@ -140,58 +154,98 @@ function pctStr(numer, denom){
   return (numer / denom * 100).toFixed(2) + "%";
 }
 
-/* ================= 下拉填充 ================= */
+/* ================= 多选下拉：填充 / 联动 / 显隐 ================= */
 function uniqueSorted(rows, field){
   const set = new Set(rows.map(r => r[field]).filter(Boolean));
   return [...set].sort();
 }
-function fillSelect(sel, values, labelFn, firstLabel){
-  sel.innerHTML = `<option value="">${firstLabel}</option>` +
-    values.map(v => `<option value="${v}">${labelFn(v)}</option>`).join("");
+const FIELD_COL = { week:"week_id", provider:"provider", method:"method", warehouse:"warehouse", shift:"shift" };
+const ALL_LABEL = { week:"全部周", provider:"全部物流商", method:"全部方式", warehouse:"全部仓库", shift:"全部班次" };
+
+function fieldLabel(field, v){
+  if(field === "week") return WEEK_MAP[v] || v;
+  if(field === "warehouse") return WAREHOUSE_NAME[v] || v;
+  if(field === "shift") return SHIFT_NAME[v] || v;
+  return v;
 }
 
-/* ===== 物流方式下拉：随大类联动，只列当前大类下的方式；空方式归大类，不列为选项 ===== */
-function fillMethodSelect(){
-  const prov = document.getElementById("selProvider").value;
-  const pool = prov ? ALL_ROWS.filter(r => r.provider === prov) : ALL_ROWS;
-  fillSelect(document.getElementById("selMethod"), uniqueSorted(pool, "method"), v => v, "全部方式");
+// 方式候选随所选大类取并集；未选大类时取全量
+function methodPool(){
+  if(!selected.provider.length) return ALL_ROWS;
+  return ALL_ROWS.filter(r => selected.provider.includes(r.provider));
+}
+function fieldOptions(field){
+  const pool = field === "method" ? methodPool() : ALL_ROWS;
+  return uniqueSorted(pool, FIELD_COL[field]);
 }
 
-/* ===== 周自定义下拉：填充选项 + 弹层显隐 ===== */
-function fillWeekMenu(){
-  const menu = document.getElementById("weekMenu");
-  const weeks = uniqueSorted(ALL_ROWS, "week_id");
-  const opts = [{id:"", label:"全部周"}, ...weeks.map(w => ({id:w, label:WEEK_MAP[w]||w}))];
-  menu.innerHTML = opts.map(o =>
-    `<div class="opt${o.id===weekSelected?" active":""}" data-week="${o.id}">${o.label}</div>`
+function renderTrigger(field){
+  const trig = document.getElementById("trigger" + cap(field));
+  const sel = selected[field];
+  if(!sel.length){ trig.textContent = ALL_LABEL[field]; return; }
+  trig.textContent = sel.length === 1 ? fieldLabel(field, sel[0]) : `已选 ${sel.length} 项`;
+}
+
+function fillMenu(field){
+  const menu = document.getElementById("menu" + cap(field));
+  const opts = fieldOptions(field);
+  menu.innerHTML = opts.map(v =>
+    `<div class="opt${selected[field].includes(v)?" active":""}" data-val="${v}">${fieldLabel(field, v)}<span class="ck">✓</span></div>`
   ).join("");
   menu.querySelectorAll(".opt").forEach(el => {
-    el.addEventListener("click", () => {
-      weekSelected = el.dataset.week;
-      document.getElementById("selWeekTrigger").textContent = el.textContent;
-      menu.querySelectorAll(".opt").forEach(x => x.classList.toggle("active", x===el));
-      closeWeekMenu();
-      render();
-    });
+    el.addEventListener("click", () => toggleOption(field, el.dataset.val, el));
+  });
+  renderTrigger(field);
+}
+
+// 勾选后结果待刷新标记：勾选期间不重绘，收起弹层（点外部空白）时统一刷新
+let dirty = false;
+
+function toggleOption(field, value, el){
+  const arr = selected[field];
+  const i = arr.indexOf(value);
+  if(i >= 0) arr.splice(i, 1); else arr.push(value);
+  // 仅切换当前项选中态，不重建菜单，保持弹层静态、可连续勾选
+  if(el) el.classList.toggle("active", arr.includes(value));
+  renderTrigger(field);
+  // 大类变化：收敛方式候选，清掉不再属于这些大类的已选方式
+  if(field === "provider"){
+    const valid = new Set(methodPool().map(r => r.method).filter(Boolean));
+    selected.method = selected.method.filter(m => valid.has(m));
+    fillMenu("method");
+  }
+  dirty = true;
+}
+
+function closeAllMenus(){
+  document.querySelectorAll(".dd-menu.open").forEach(m => m.classList.remove("open"));
+  if(dirty){ dirty = false; render(); }
+}
+function bindTrigger(field){
+  const trig = document.getElementById("trigger" + cap(field));
+  trig.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = document.getElementById("menu" + cap(field));
+    const wasOpen = menu.classList.contains("open");
+    closeAllMenus();
+    if(!wasOpen) menu.classList.add("open");
   });
 }
-function toggleWeekMenu(){ document.getElementById("weekMenu").classList.toggle("open"); }
-function closeWeekMenu(){ document.getElementById("weekMenu").classList.remove("open"); }
 function getFilters(){
   return {
-    week: weekSelected,
-    provider: document.getElementById("selProvider").value,
-    method: document.getElementById("selMethod").value,
-    warehouse: document.getElementById("selWarehouse").value,
-    shift: document.getElementById("selShift").value
+    week: selected.week,
+    provider: selected.provider,
+    method: selected.method,
+    warehouse: selected.warehouse,
+    shift: selected.shift
   };
 }
 function matches(row, f){
-  if(f.week && row.week_id !== f.week) return false;
-  if(f.provider && row.provider !== f.provider) return false;
-  if(f.method && row.method !== f.method) return false;
-  if(f.warehouse && row.warehouse !== f.warehouse) return false;
-  if(f.shift && row.shift !== f.shift) return false;
+  if(f.week.length && !f.week.includes(row.week_id)) return false;
+  if(f.provider.length && !f.provider.includes(row.provider)) return false;
+  if(f.method.length && !f.method.includes(row.method)) return false;
+  if(f.warehouse.length && !f.warehouse.includes(row.warehouse)) return false;
+  if(f.shift.length && !f.shift.includes(row.shift)) return false;
   return true;
 }
 
@@ -334,11 +388,11 @@ function render(){
   const meta = document.getElementById("meta");
 
   const labels = [];
-  if(f.week) labels.push(`周：${WEEK_MAP[f.week] || f.week}`);
-  if(f.provider) labels.push(`物流商：${f.provider}`);
-  if(f.method) labels.push(`方式：${f.method}`);
-  if(f.warehouse) labels.push(`仓库：${WAREHOUSE_NAME[f.warehouse] || f.warehouse}`);
-  if(f.shift) labels.push(`班次：${SHIFT_NAME[f.shift] || f.shift}`);
+  if(f.week.length) labels.push(`周：${f.week.map(w => WEEK_MAP[w]||w).join("、")}`);
+  if(f.provider.length) labels.push(`物流商：${f.provider.join("、")}`);
+  if(f.method.length) labels.push(`方式：${f.method.join("、")}`);
+  if(f.warehouse.length) labels.push(`仓库：${f.warehouse.map(w => WAREHOUSE_NAME[w]||w).join("、")}`);
+  if(f.shift.length) labels.push(`班次：${f.shift.map(s => SHIFT_NAME[s]||s).join("、")}`);
   meta.innerHTML = `当前条件：<strong>${labels.length ? labels.join("、") : "全部"}</strong>`;
 
   if(rows.length === 0){
@@ -382,44 +436,22 @@ async function init(){
     }
   });
 
-  fillWeekMenu();
-  fillSelect(document.getElementById("selProvider"), uniqueSorted(ALL_ROWS,"provider"), v => v, "全部物流商");
-  fillMethodSelect();
-  fillSelect(document.getElementById("selWarehouse"), uniqueSorted(ALL_ROWS,"warehouse"),
-    v => WAREHOUSE_NAME[v] || v, "全部仓库");
-  fillSelect(document.getElementById("selShift"), uniqueSorted(ALL_ROWS,"shift"),
-    v => SHIFT_NAME[v] || v, "全部班次");
+  ["week","provider","method","warehouse","shift"].forEach(fillMenu);
+  ["week","provider","method","warehouse","shift"].forEach(bindTrigger);
 
-  // 大类变化：收敛方式下拉选项（方式自动重置为全部），再刷新
-  document.getElementById("selProvider").addEventListener("change", () => {
-    fillMethodSelect();
-    render();
-  });
-  document.getElementById("selMethod").addEventListener("change", render);
-  ["selWarehouse","selShift"].forEach(id =>
-    document.getElementById(id).addEventListener("change", render));
-
-  // 周自定义下拉：点击触发按钮展开/收起；点击弹层外部收起
-  document.getElementById("selWeekTrigger").addEventListener("click", (e) => {
-    e.stopPropagation();
-    toggleWeekMenu();
-  });
+  // 点击弹层外部关闭所有菜单
   document.addEventListener("click", (e) => {
-    if(!document.getElementById("ddWeek").contains(e.target)) closeWeekMenu();
+    if(!e.target.closest(".dd")) closeAllMenus();
   });
 
   // 重置：清空全部筛选后刷新
   document.getElementById("btnReset").addEventListener("click", () => {
-    weekSelected = "";
-    document.getElementById("selWeekTrigger").textContent = "全部周";
-    document.querySelectorAll("#weekMenu .opt").forEach(x => x.classList.toggle("active", x.dataset.week === ""));
-    ["selProvider","selWarehouse","selShift"].forEach(id => document.getElementById(id).value = "");
-    fillMethodSelect();
+    selected.week = []; selected.provider = []; selected.method = [];
+    selected.warehouse = []; selected.shift = [];
+    ["week","provider","method","warehouse","shift"].forEach(fillMenu);
+    dirty = false;
     render();
   });
-  // 查询：按当前下拉条件刷新（判空兜底，避免按钮缺失时中断初始化导致首屏空白）
-  const btnQuery = document.getElementById("btnQuery");
-  if(btnQuery) btnQuery.addEventListener("click", render);
 
   render();
 }
